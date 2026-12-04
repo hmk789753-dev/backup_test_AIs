@@ -27,12 +27,13 @@ from db import (
     CATEGORIES,
     load_database_url,
     make_comments,
+    make_likes,
     make_posts,
     make_teams,
     make_users,
 )
 
-TABLES = ["teams", "users", "posts", "comments", "categories"]
+TABLES = ["teams", "users", "posts", "comments", "categories", "likes"]
 
 
 def check_tables_exist(cur) -> None:
@@ -52,7 +53,7 @@ def check_tables_exist(cur) -> None:
 
 def seed(cur) -> None:
     # 기존 데이터 비우기 + id(SERIAL) 번호를 1부터 다시 시작
-    cur.execute("TRUNCATE comments, posts, categories, users, teams RESTART IDENTITY CASCADE")
+    cur.execute("TRUNCATE likes, comments, posts, categories, users, teams RESTART IDENTITY CASCADE")
 
     # %s 자리에 값을 안전하게 끼워 넣는다 (SQL 인젝션 방지)
     cur.executemany(
@@ -77,6 +78,10 @@ def seed(cur) -> None:
         CATEGORIES,
     )
     cur.execute(ASSIGN_POST_CATEGORY_SQL)
+    cur.executemany(
+        "INSERT INTO likes (user_id, post_id) VALUES (%s, %s)",
+        make_likes(),
+    )
 
 
 def main() -> None:

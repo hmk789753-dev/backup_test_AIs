@@ -187,6 +187,18 @@ def make_comments():
     return comments
 
 
+LIKE_COUNT = 100  # M1 좋아요 더미 개수
+
+
+def make_likes():
+    """좋아요 100개: 겹치지 않는 (user_id, post_id) 쌍 (UNIQUE 제약 때문에 같은 쌍은 한 번만)
+
+    별도 Random(100) 을 써서 다른 더미 데이터(유저·글·댓글)의 랜덤 순서는 바뀌지 않는다.
+    """
+    pairs = [(u, p) for u in range(1, COUNT + 1) for p in range(1, COUNT + 1)]
+    return random.Random(100).sample(pairs, LIKE_COUNT)
+
+
 # ─────────────────────────────────────────────
 # 4. 실행
 # ─────────────────────────────────────────────
@@ -236,9 +248,13 @@ def main() -> None:
                 CATEGORIES,
             )
             cur.execute(ASSIGN_POST_CATEGORY_SQL)
+            cur.executemany(
+                "INSERT INTO likes (user_id, post_id) VALUES (%s, %s)",
+                make_likes(),
+            )
 
             # 잘 들어갔는지 개수 확인
-            for table in ["teams", "users", "posts", "comments", "categories"]:
+            for table in ["teams", "users", "posts", "comments", "categories", "likes"]:
                 cur.execute(sql.SQL("SELECT COUNT(*) FROM {}").format(sql.Identifier(table)))
                 print(f"  {table:<9}: {cur.fetchone()[0]}개")
 
