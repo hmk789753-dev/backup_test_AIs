@@ -54,7 +54,7 @@ def load_database_url() -> str:
 # 테이블 구조(CREATE TABLE)는 Alembic 마이그레이션(migrations/versions/)이 담당한다.
 # 여기서는 기존 테이블과 마이그레이션 기록(alembic_version)을 모두 지운 뒤
 # `alembic upgrade head` 로 최신 스키마를 처음부터 다시 만든다.
-RESET_SQL = "DROP TABLE IF EXISTS comments, posts, categories, users, teams, alembic_version CASCADE"
+RESET_SQL = "DROP TABLE IF EXISTS likes, comments, posts, categories, users, teams, alembic_version CASCADE"
 
 
 def reset_schema(url: str) -> None:
