@@ -16,6 +16,8 @@
 
     - DB(team_db)가 없으면 자동으로 만든다.
     - 실행할 때마다 테이블을 지우고 새로 만들기 때문에 항상 50개씩으로 초기화된다.
+    - 테이블 구조는 migrations/versions/ 의 Alembic 마이그레이션으로 만든다.
+      (스키마를 바꿀 땐 이 파일이 아니라 새 마이그레이션을 추가할 것)
 
 접속 정보는 같은 폴더의 .env 파일의 DATABASE_URL 을 사용한다. (.env.example 참고)
 """
@@ -46,54 +48,23 @@ def load_database_url() -> str:
 
 
 # ─────────────────────────────────────────────
-# 2. 테이블 만드는 SQL
+# 2. 테이블 초기화
 # ─────────────────────────────────────────────
-# DROP ... CASCADE : 기존 테이블이 있으면 연결된 것까지 같이 지운다 (초기화용)
-# SERIAL           : 1, 2, 3 ... 자동으로 증가하는 번호
-# REFERENCES       : 외래키 - 다른 테이블의 id 만 들어갈 수 있게 막아준다
-# ON DELETE CASCADE: 부모(예: 게시글)가 지워지면 자식(댓글)도 같이 지워진다
-SCHEMA_SQL = """
-DROP TABLE IF EXISTS comments, posts, users, teams CASCADE;
+# 테이블 구조(CREATE TABLE)는 Alembic 마이그레이션(migrations/versions/)이 담당한다.
+# 여기서는 기존 테이블과 마이그레이션 기록(alembic_version)을 모두 지운 뒤
+# `alembic upgrade head` 로 최신 스키마를 처음부터 다시 만든다.
+RESET_SQL = "DROP TABLE IF EXISTS comments, posts, users, teams, alembic_version CASCADE"
 
-CREATE TABLE teams (
-    id          SERIAL PRIMARY KEY,
-    name        VARCHAR(50)  NOT NULL UNIQUE,
-    description TEXT,
-    created_at  TIMESTAMP    NOT NULL DEFAULT NOW()
-);
 
-CREATE TABLE users (
-    id         SERIAL PRIMARY KEY,
-    team_id    INTEGER      REFERENCES teams(id) ON DELETE SET NULL,
-    username   VARCHAR(50)  NOT NULL UNIQUE,
-    email      VARCHAR(100) NOT NULL UNIQUE,
-    age        INTEGER      CHECK (age > 0),
-    created_at TIMESTAMP    NOT NULL DEFAULT NOW()
-);
+def reset_schema(url: str) -> None:
+    """테이블을 전부 지우고 마이그레이션을 처음부터 끝까지(head) 적용한다."""
+    from alembic import command
+    from alembic.config import Config
 
-CREATE TABLE posts (
-    id         SERIAL PRIMARY KEY,
-    user_id    INTEGER      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    title      VARCHAR(200) NOT NULL,
-    content    TEXT         NOT NULL,
-    views      INTEGER      NOT NULL DEFAULT 0,
-    created_at TIMESTAMP    NOT NULL DEFAULT NOW()
-);
+    with psycopg.connect(url) as conn:
+        conn.execute(RESET_SQL)
+    command.upgrade(Config(str(Path(__file__).with_name("alembic.ini"))), "head")
 
-CREATE TABLE comments (
-    id         SERIAL PRIMARY KEY,
-    post_id    INTEGER   NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
-    user_id    INTEGER   NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    content    TEXT      NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW()
-);
-
--- 자주 JOIN 하는 외래키 컬럼에 인덱스를 걸어 조회를 빠르게
-CREATE INDEX idx_users_team_id    ON users(team_id);
-CREATE INDEX idx_posts_user_id    ON posts(user_id);
-CREATE INDEX idx_comments_post_id ON comments(post_id);
-CREATE INDEX idx_comments_user_id ON comments(user_id);
-"""
 
 # ─────────────────────────────────────────────
 # 3. 더미 데이터 재료
@@ -156,10 +127,10 @@ def make_posts():
         title = random.choice(TITLE_TEMPLATES).format(t=topic)
         content = f"{i}번째 게시글입니다. 오늘은 {topic}에 대해 이야기해 볼게요."
         user_id = random.randint(1, COUNT)
-        views = random.randint(0, 500)
+        view_count = random.randint(0, 500)
         # 최근 30일 안의 랜덤한 시간
         days_ago = random.randint(0, 30)
-        posts.append((user_id, title, content, views, days_ago))
+        posts.append((user_id, title, content, view_count, days_ago))
     return posts
 
 
@@ -194,13 +165,12 @@ def main() -> None:
     random.seed(42)  # 매번 똑같은 더미 데이터가 나오게 고정 (팀원끼리 결과 비교가 쉬움)
     url = load_database_url()
     create_database_if_missing(url)
+    reset_schema(url)
+    print("테이블 생성 완료 (alembic upgrade head): teams, users, posts, comments")
 
     # with 블록이 에러 없이 끝나면 자동 COMMIT, 에러가 나면 자동 ROLLBACK
     with psycopg.connect(url) as conn:
         with conn.cursor() as cur:
-            cur.execute(SCHEMA_SQL)
-            print("테이블 생성 완료: teams, users, posts, comments")
-
             # %s 자리에 값을 안전하게 끼워 넣는다 (SQL 인젝션 방지)
             cur.executemany(
                 "INSERT INTO teams (name, description) VALUES (%s, %s)",
@@ -211,7 +181,7 @@ def main() -> None:
                 make_users(),
             )
             cur.executemany(
-                """INSERT INTO posts (user_id, title, content, views, created_at)
+                """INSERT INTO posts (user_id, title, content, view_count, created_at)
                    VALUES (%s, %s, %s, %s, NOW() - make_interval(days => %s))""",
                 make_posts(),
             )

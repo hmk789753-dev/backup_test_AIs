@@ -61,7 +61,7 @@ def seed(cur) -> None:
         make_users(),
     )
     cur.executemany(
-        """INSERT INTO posts (user_id, title, content, views, created_at)
+        """INSERT INTO posts (user_id, title, content, view_count, created_at)
            VALUES (%s, %s, %s, %s, NOW() - make_interval(days => %s))""",
         make_posts(),
     )
