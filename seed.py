@@ -3,6 +3,7 @@
 
 db.py 로 테이블을 만든 뒤, 테이블 구조는 그대로 두고 데이터만 다시 채운다.
     teams 50개 → users 50개 → posts 50개 → comments 50개 (외래키 순서대로)
+    categories 5개 → posts.category_id 를 id 순서대로 돌아가며 배정
 
 실행 방법 (이 폴더에서):
     python seed.py            # 기존 데이터를 비우고 50개씩 다시 넣기
@@ -22,6 +23,8 @@ import psycopg
 from psycopg import sql
 
 from db import (
+    ASSIGN_POST_CATEGORY_SQL,
+    CATEGORIES,
     load_database_url,
     make_comments,
     make_posts,
@@ -29,7 +32,7 @@ from db import (
     make_users,
 )
 
-TABLES = ["teams", "users", "posts", "comments"]  # 부모 → 자식 순서
+TABLES = ["teams", "users", "posts", "comments", "categories"]
 
 
 def check_tables_exist(cur) -> None:
@@ -49,7 +52,7 @@ def check_tables_exist(cur) -> None:
 
 def seed(cur) -> None:
     # 기존 데이터 비우기 + id(SERIAL) 번호를 1부터 다시 시작
-    cur.execute("TRUNCATE comments, posts, users, teams RESTART IDENTITY CASCADE")
+    cur.execute("TRUNCATE comments, posts, categories, users, teams RESTART IDENTITY CASCADE")
 
     # %s 자리에 값을 안전하게 끼워 넣는다 (SQL 인젝션 방지)
     cur.executemany(
@@ -69,6 +72,11 @@ def seed(cur) -> None:
         "INSERT INTO comments (post_id, user_id, content) VALUES (%s, %s, %s)",
         make_comments(),
     )
+    cur.executemany(
+        "INSERT INTO categories (name, description) VALUES (%s, %s)",
+        CATEGORIES,
+    )
+    cur.execute(ASSIGN_POST_CATEGORY_SQL)
 
 
 def main() -> None:

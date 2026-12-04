@@ -6,6 +6,7 @@
     users    (유저)     50개  → 각 유저는 하나의 팀에 속함
     posts    (게시글)   50개  → 각 게시글은 작성자(유저)가 있음
     comments (댓글)     50개  → 각 댓글은 어떤 게시글에, 어떤 유저가 단 것
+    categories (카테고리) 5개  → 각 게시글은 카테고리 하나에 속함 (0003 마이그레이션)
 
 관계(외래키) 그림:
     teams 1 ── N users 1 ── N posts 1 ── N comments
@@ -53,7 +54,7 @@ def load_database_url() -> str:
 # 테이블 구조(CREATE TABLE)는 Alembic 마이그레이션(migrations/versions/)이 담당한다.
 # 여기서는 기존 테이블과 마이그레이션 기록(alembic_version)을 모두 지운 뒤
 # `alembic upgrade head` 로 최신 스키마를 처음부터 다시 만든다.
-RESET_SQL = "DROP TABLE IF EXISTS comments, posts, users, teams, alembic_version CASCADE"
+RESET_SQL = "DROP TABLE IF EXISTS comments, posts, categories, users, teams, alembic_version CASCADE"
 
 
 def reset_schema(url: str) -> None:
@@ -85,6 +86,18 @@ TITLE_TEMPLATES = [
     "{t} 에러 해결 방법",
     "{t} 추천 자료 있나요?",
 ]
+CATEGORIES = [
+    ("공지", "운영진 공지사항"),
+    ("질문", "궁금한 점을 물어보는 곳"),
+    ("정보공유", "공부 자료와 팁 공유"),
+    ("자유", "자유롭게 이야기하는 곳"),
+    ("후기", "스터디·프로젝트 후기"),
+]
+# 게시글 id 순서대로 카테고리를 돌아가며 배정 (random 을 안 써서 기존 더미 데이터가 그대로 유지됨)
+ASSIGN_POST_CATEGORY_SQL = (
+    "UPDATE posts SET category_id = (id - 1) % (SELECT COUNT(*) FROM categories) + 1"
+)
+
 COMMENT_TEXTS = [
     "좋은 글 감사합니다!",
     "저도 같은 문제 겪었어요.",
@@ -166,7 +179,7 @@ def main() -> None:
     url = load_database_url()
     create_database_if_missing(url)
     reset_schema(url)
-    print("테이블 생성 완료 (alembic upgrade head): teams, users, posts, comments")
+    print("테이블 생성 완료 (alembic upgrade head): teams, users, posts, comments, categories")
 
     # with 블록이 에러 없이 끝나면 자동 COMMIT, 에러가 나면 자동 ROLLBACK
     with psycopg.connect(url) as conn:
@@ -189,9 +202,14 @@ def main() -> None:
                 "INSERT INTO comments (post_id, user_id, content) VALUES (%s, %s, %s)",
                 make_comments(),
             )
+            cur.executemany(
+                "INSERT INTO categories (name, description) VALUES (%s, %s)",
+                CATEGORIES,
+            )
+            cur.execute(ASSIGN_POST_CATEGORY_SQL)
 
             # 잘 들어갔는지 개수 확인
-            for table in ["teams", "users", "posts", "comments"]:
+            for table in ["teams", "users", "posts", "comments", "categories"]:
                 cur.execute(sql.SQL("SELECT COUNT(*) FROM {}").format(sql.Identifier(table)))
                 print(f"  {table:<9}: {cur.fetchone()[0]}개")
 
