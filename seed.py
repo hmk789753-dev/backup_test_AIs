@@ -60,7 +60,7 @@ def seed(cur) -> None:
         make_teams(),
     )
     cur.executemany(
-        "INSERT INTO users (team_id, username, email, age) VALUES (%s, %s, %s, %s)",
+        "INSERT INTO users (team_id, username, email, age, nickname) VALUES (%s, %s, %s, %s, %s)",
         make_users(),
     )
     cur.executemany(

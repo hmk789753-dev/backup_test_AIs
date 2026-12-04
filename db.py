@@ -119,8 +119,37 @@ def make_teams():
     return teams
 
 
+# M5 닉네임: '형용사 + 동물' 조합 (migrations/versions/0003_users_nickname.py 와 같은 재료)
+NICK_ADJECTIVES = [
+    "졸린", "용감한", "배고픈", "수줍은", "신나는", "느긋한", "똑똑한", "엉뚱한", "반짝이는", "조용한",
+    "씩씩한", "귀여운", "날쌘", "포근한", "행복한", "부지런한", "까칠한", "명랑한", "듬직한", "새침한",
+]
+NICK_ANIMALS = [
+    "판다", "고양이", "강아지", "토끼", "여우", "다람쥐", "펭귄", "수달", "부엉이", "코알라",
+    "햄스터", "고래", "돌고래", "사자", "호랑이", "거북이", "너구리", "알파카", "미어캣", "치타",
+]
+
+
+def make_nicknames(count: int, rng: random.Random) -> list[str]:
+    """서로 겹치지 않는 무작위 닉네임 count 개 (조합이 모자라면 뒤에 번호를 붙임)"""
+    base = [a + b for a in NICK_ADJECTIVES for b in NICK_ANIMALS]
+    rng.shuffle(base)
+    result = base[:count]
+    used = set(result)
+    while len(result) < count:
+        name = f"{rng.choice(base)}{rng.randint(1, 9999)}"
+        if name not in used:
+            used.add(name)
+            result.append(name)
+    return result
+
+
 def make_users():
-    """유저 50명: 각자 1~50번 팀 중 하나에 랜덤 배정"""
+    """유저 50명: 각자 1~50번 팀 중 하나에 랜덤 배정 + 겹치지 않는 닉네임"""
+    # 닉네임은 별도 Random(42) 로 만든다
+    #   → 다른 더미 데이터(이름, 팀, 나이 ...)의 랜덤 순서가 바뀌지 않고,
+    #     마이그레이션(0003)으로 채운 닉네임과 똑같은 결과가 나온다
+    nicknames = make_nicknames(COUNT, random.Random(42))
     users = []
     for i in range(1, COUNT + 1):
         name = random.choice(LAST_NAMES) + random.choice(FIRST_NAMES)
@@ -128,7 +157,7 @@ def make_users():
         email = f"user{i}@example.com"
         team_id = random.randint(1, COUNT)
         age = random.randint(20, 40)
-        users.append((team_id, username, email, age))
+        users.append((team_id, username, email, age, nicknames[i - 1]))
     return users
 
 
@@ -190,7 +219,7 @@ def main() -> None:
                 make_teams(),
             )
             cur.executemany(
-                "INSERT INTO users (team_id, username, email, age) VALUES (%s, %s, %s, %s)",
+                "INSERT INTO users (team_id, username, email, age, nickname) VALUES (%s, %s, %s, %s, %s)",
                 make_users(),
             )
             cur.executemany(
